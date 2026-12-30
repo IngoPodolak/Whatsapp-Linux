@@ -27,7 +27,48 @@ const WINDOW_H: f64 = 760.0;
 
 enum UserEvent {
     Title(String),
+    Diagnosis(String),
 }
+
+/// Command line: `--diagnose <file.json>` loads WhatsApp, waits, writes what the page sees
+/// (user agent, platform, Mac/Windows download banner, QR code) and exits – used by the Linux test run.
+/// `--site-quirks on` turns WebKit's site-specific quirks back on (only for comparing in that test).
+struct Options {
+    diagnose: Option<PathBuf>,
+    site_quirks: bool,
+}
+
+impl Options {
+    fn parse() -> Self {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let value = |flag: &str| {
+            args.iter().position(|a| a.eq_ignore_ascii_case(flag)).and_then(|i| args.get(i + 1)).cloned()
+        };
+        Options {
+            diagnose: value("--diagnose").map(PathBuf::from),
+            site_quirks: value("--site-quirks").is_some_and(|v| v.eq_ignore_ascii_case("on")),
+        }
+    }
+}
+
+/// Seconds the diagnosis waits for WhatsApp Web to render before reading the page.
+const DIAGNOSE_AFTER_S: u64 = 25;
+
+const DIAGNOSE_JS: &str = r#"(() => {
+  const text = document.body ? document.body.innerText : '';
+  return {
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    vendor: navigator.vendor,
+    title: document.title,
+    macBanner: /(for|für) mac/i.test(text),
+    windowsBanner: /(for|für) windows/i.test(text),
+    hiddenBanners: document.querySelectorAll('[data-wa-linux-hidden]').length,
+    qrCode: !!document.querySelector('canvas, [data-ref]'),
+    unsupportedBrowser: /update (google )?chrome|browser.*(not supported|nicht unterst)/i.test(text),
+    text: text.slice(0, 800)
+  };
+})()"#;
 
 fn home() -> PathBuf {
     std::env::var_os("HOME")
@@ -138,16 +179,18 @@ fn window_icon() -> Option<Icon> {
 }
 
 fn main() {
+    let opts = Options::parse();
     let Some(_lock) = single_instance() else { return };
-    if let Err(e) = run() {
+    if let Err(e) = run(opts) {
         eprintln!("WhatsApp konnte nicht gestartet werden: {e}");
         std::process::exit(1);
     }
 }
 
-fn run() -> wry::Result<()> {
+fn run(opts: Options) -> wry::Result<()> {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    let diag_proxy = event_loop.create_proxy();
     let window = WindowBuilder::new()
         .with_title("WhatsApp")
         .with_inner_size(LogicalSize::new(WINDOW_W, WINDOW_H))
@@ -159,8 +202,8 @@ fn run() -> wry::Result<()> {
     let data = data_dir();
     let _ = std::fs::create_dir_all(&data);
     let mut context = WebContext::new(Some(data));
+    // No URL yet: WebKit's settings have to be set before WhatsApp's first request (see below).
     let builder = WebViewBuilder::new_with_web_context(&mut context)
-        .with_url(URL)
         .with_user_agent(USER_AGENT)
         .with_navigation_handler(|url| {
             if is_internal(&url) {
@@ -203,13 +246,56 @@ fn run() -> wry::Result<()> {
     #[cfg(not(target_os = "linux"))]
     let webview = builder.build(&window)?;
 
+    // WebKitGTK has built-in site-specific quirks; for whatsapp.com one of them presents the browser
+    // as a Mac, so WhatsApp Web shows "WhatsApp für Mac herunterladen". With quirks off, the page
+    // sees the Chrome-on-Linux user agent set above.
+    #[cfg(target_os = "linux")]
+    {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+        use wry::WebViewExtUnix;
+        if let Some(settings) = WebViewExt::settings(&webview.webview()) {
+            settings.set_enable_site_specific_quirks(opts.site_quirks);
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = opts.site_quirks;
+    webview.load_url(URL)?;
+
+    let started = std::time::Instant::now();
+    let diagnose = opts.diagnose;
+    let site_quirks = opts.site_quirks;
+    let mut diagnosis_requested = false;
+
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         let _keep_alive = (&webview, &context);
+
+        if let Some(path) = &diagnose {
+            let now = std::time::Instant::now();
+            *control_flow = ControlFlow::WaitUntil(now + std::time::Duration::from_millis(500));
+            if !diagnosis_requested && started.elapsed().as_secs() >= DIAGNOSE_AFTER_S {
+                diagnosis_requested = true;
+                let p = diag_proxy.clone();
+                let _ = webview.evaluate_script_with_callback(DIAGNOSE_JS, move |res| {
+                    let _ = p.send_event(UserEvent::Diagnosis(res));
+                });
+            }
+            if started.elapsed().as_secs() >= DIAGNOSE_AFTER_S + 30 {
+                let _ = std::fs::write(path, format!("{{\"siteQuirks\":{site_quirks},\"error\":\"no result\"}}"));
+                *control_flow = ControlFlow::Exit;
+            }
+        }
+
         match event {
             Event::UserEvent(UserEvent::Title(t)) => {
                 let t = t.trim();
                 window.set_title(if t.is_empty() { "WhatsApp" } else { t });
+            }
+            Event::UserEvent(UserEvent::Diagnosis(res)) => {
+                if let Some(path) = &diagnose {
+                    let _ = std::fs::write(path, format!("{{\"siteQuirks\":{site_quirks},\"page\":{res}}}"));
+                }
+                *control_flow = ControlFlow::Exit;
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *control_flow = ControlFlow::Exit,
             _ => {}

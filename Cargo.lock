@@ -4236,7 +4236,7 @@ dependencies = [
 
 [[package]]
 name = "whatsapp-installer"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "eframe",
  "humantime",
@@ -4245,6 +4245,7 @@ dependencies = [
  "serde_json",
  "tao",
  "ureq",
+ "webkit2gtk",
  "wry",
 ]
 
