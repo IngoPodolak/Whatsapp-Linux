@@ -44,6 +44,19 @@ fn main() {
         None
     };
 
+    // packaging helper: write the app icon as PNG (used when building the .deb)
+    if let Some(path) = args
+        .iter()
+        .position(|a| a.eq_ignore_ascii_case("--write-icon"))
+        .and_then(|i| args.get(i + 1))
+    {
+        if let Err(e) = installer::fallback_icon().save_with_format(path, image::ImageFormat::Png) {
+            eprintln!("Symbol konnte nicht geschrieben werden: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     if has("--uninstall") {
         // The Windows original exits with success here; the Linux version also removes its files.
         std::process::exit(match installer::uninstall() {

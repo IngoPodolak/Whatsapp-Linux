@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WhatsApp-Installer
+Comment=WhatsApp für Linux einrichten und aktualisieren
+Exec=whatsapp-installer
+Icon=whatsapp-linux
+Terminal=false
+Categories=Network;Settings;

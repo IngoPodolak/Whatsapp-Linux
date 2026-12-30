@@ -26,6 +26,25 @@ humantime = "2"
 wry = "0.58.3"
 tao = "0.38.1"
 
+[package.metadata.deb]
+name = "whatsapp-linux"
+maintainer = "IngoPodolak <90654337+IngoPodolak@users.noreply.github.com>"
+copyright = "IngoPodolak"
+section = "net"
+priority = "optional"
+depends = "$auto, xdg-utils"
+extended-description = """\
+WhatsApp für Linux: eigenes Fenster mit dem WhatsApp-Client (ohne Browser) und ein Installer, \
+der Updates nach der Windows-Version von WhatsApp im Microsoft Store ausrichtet."""
+assets = [
+    ["target/release/whatsapp", "usr/bin/", "755"],
+    ["target/release/whatsapp-installer", "usr/bin/", "755"],
+    ["packaging/whatsapp-linux.desktop", "usr/share/applications/", "644"],
+    ["packaging/whatsapp-linux-installer.desktop", "usr/share/applications/", "644"],
+    ["target/icon/whatsapp-linux.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["README.md", "usr/share/doc/whatsapp-linux/README.md", "644"],
+]
+
 [profile.release]
 opt-level = 3
 strip = true

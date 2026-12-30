@@ -1,0 +1,64 @@
+name: Linux-Installationsdateien bauen
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bibliotheken installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev \
+            libsoup-3.0-dev libxkbcommon-dev libgl1-mesa-dev libwayland-dev libx11-dev libxdo-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Bauen
+        run: cargo build --release --locked
+
+      - name: Tests
+        run: cargo test --release --locked
+
+      - name: Symbol erzeugen
+        run: |
+          mkdir -p target/icon
+          ./target/release/whatsapp-installer --write-icon target/icon/whatsapp-linux.png
+
+      - name: .deb-Paket bauen
+        run: |
+          cargo install cargo-deb --locked
+          cargo deb --no-build --output target/dist/
+          mv target/dist/*.deb target/dist/whatsapp-linux_amd64.deb
+
+      - name: Installationsdatei (.run) bauen
+        run: |
+          mkdir -p target/runpkg
+          cp target/release/whatsapp target/release/whatsapp-installer target/runpkg/
+          tar -czf target/payload.tar.gz -C target/runpkg .
+          cat packaging/run-header.sh target/payload.tar.gz > target/dist/WhatsApp-Linux-Installer.run
+          chmod +x target/dist/WhatsApp-Linux-Installer.run
+          (cd target/runpkg && tar -czf ../dist/whatsapp-linux-x86_64.tar.gz whatsapp whatsapp-installer)
+          ls -la target/dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whatsapp-linux
+          path: target/dist/*
+
+      - name: Release veröffentlichen
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" target/dist/* \
+            --title "WhatsApp für Linux ${GITHUB_REF_NAME}" \
+            --notes-file packaging/RELEASE_NOTES.md

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=WhatsApp
+GenericName=Messenger
+Comment=WhatsApp für Linux
+Exec=whatsapp %U
+Icon=whatsapp-linux
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+StartupWMClass=whatsapp
+Keywords=whatsapp;chat;messenger;
