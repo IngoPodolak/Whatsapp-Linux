@@ -1,0 +1,31 @@
+[package]
+name = "whatsapp-installer"
+version = "1.0.0"
+edition = "2021"
+description = "WhatsApp-Installer für Linux (RaidPool OS), der Updates nach der Windows-Version aus dem Microsoft Store richtet"
+
+default-run = "whatsapp-installer"
+
+# the installer window (sets up, updates, removes)
+[[bin]]
+name = "whatsapp-installer"
+path = "src/main.rs"
+
+# WhatsApp itself: own window with the WhatsApp client, no browser needed
+[[bin]]
+name = "whatsapp"
+path = "src/whatsapp.rs"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+ureq = { version = "2", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+humantime = "2"
+wry = "0.58.3"
+tao = "0.38.1"
+
+[profile.release]
+opt-level = 3
+strip = true
