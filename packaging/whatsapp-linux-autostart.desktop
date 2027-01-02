@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WhatsApp
+Comment=WhatsApp im Hintergrund starten und neue Nachrichten zählen
+Exec=whatsapp --background
+Icon=whatsapp-linux
+Terminal=false
+X-GNOME-Autostart-Delay=5

@@ -9,3 +9,8 @@ Terminal=false
 Categories=Network;InstantMessaging;Chat;
 StartupWMClass=whatsapp
 Keywords=whatsapp;chat;messenger;
+Actions=quit;
+
+[Desktop Action quit]
+Name=WhatsApp beenden
+Exec=whatsapp --quit

@@ -1,6 +1,6 @@
 [package]
 name = "whatsapp-installer"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 description = "WhatsApp-Installer für Linux (RaidPool OS), der Updates nach der Windows-Version aus dem Microsoft Store richtet"
 
@@ -29,6 +29,9 @@ tao = "0.38.1"
 # the web view's own settings on Linux (site-specific quirks off)
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "3", features = ["v2_38"] }
+gtk = "0.19"
+gio = "0.22"
+glib = "0.22"
 
 [package.metadata.deb]
 name = "whatsapp-linux"
@@ -45,6 +48,7 @@ assets = [
     ["target/release/whatsapp-installer", "usr/bin/", "755"],
     ["packaging/whatsapp-linux.desktop", "usr/share/applications/", "644"],
     ["packaging/whatsapp-linux-installer.desktop", "usr/share/applications/", "644"],
+    ["packaging/whatsapp-linux-autostart.desktop", "etc/xdg/autostart/whatsapp-linux.desktop", "644"],
     ["target/icon/whatsapp-linux.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
     ["README.md", "usr/share/doc/whatsapp-linux/README.md", "644"],
 ]

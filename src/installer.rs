@@ -103,6 +103,10 @@ fn installed_app_path() -> PathBuf {
 fn desktop_path() -> PathBuf {
     data_home().join("applications").join(DESKTOP_ID)
 }
+/// Same file name as the .deb's entry in /etc/xdg/autostart, so there is only ever one.
+fn background_start_path() -> PathBuf {
+    config_home().join("autostart").join(DESKTOP_ID)
+}
 fn autostart_path() -> PathBuf {
     config_home().join("autostart").join(format!("{TIMER_NAME}.desktop"))
 }
@@ -189,6 +193,7 @@ pub fn install(
     write_launcher().map_err(io_fail)?;
     agg.report(1, 50.0);
     write_desktop_entry().map_err(io_fail)?;
+    write_background_start().map_err(io_fail)?;
     let _ = Command::new("update-desktop-database")
         .arg(data_home().join("applications"))
         .stdout(Stdio::null())
@@ -353,7 +358,7 @@ fn write_desktop_entry() -> std::io::Result<()> {
     let path = desktop_path();
     std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
     let entry = format!(
-        "[Desktop Entry]\nType=Application\nName={title}\nGenericName=Messenger\nComment=WhatsApp für Linux\nExec={exec} %U\nIcon={icon}\nTerminal=false\nCategories=Network;InstantMessaging;Chat;\nStartupWMClass=whatsapp\nKeywords=whatsapp;chat;messenger;\nX-WhatsApp-Version={ver}\n",
+        "[Desktop Entry]\nType=Application\nName={title}\nGenericName=Messenger\nComment=WhatsApp für Linux\nExec={exec} %U\nIcon={icon}\nTerminal=false\nCategories=Network;InstantMessaging;Chat;\nStartupWMClass=whatsapp\nKeywords=whatsapp;chat;messenger;\nX-WhatsApp-Version={ver}\nActions=quit;\n\n[Desktop Action quit]\nName=WhatsApp beenden\nExec={exec} --quit\n",
         title = payload::TITLE,
         exec = desktop_quote(&launcher_path()),
         icon = app_dir().join("icon.png").to_string_lossy(),
@@ -361,6 +366,22 @@ fn write_desktop_entry() -> std::io::Result<()> {
     );
     std::fs::write(&path, entry)?;
     set_executable(&path)
+}
+
+/// Starts WhatsApp hidden after the login. An entry that is already there stays: it may have been switched off.
+fn write_background_start() -> std::io::Result<()> {
+    let path = background_start_path();
+    if path.exists() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+    std::fs::write(
+        path,
+        format!(
+            "[Desktop Entry]\nType=Application\nName=WhatsApp\nExec={} --background\nIcon=whatsapp-linux\nTerminal=false\nX-GNOME-Autostart-Delay=5\n",
+            desktop_quote(&app_dir().join("bin").join("whatsapp"))
+        ),
+    )
 }
 
 /// Daily background check: a systemd user timer, or an autostart entry without systemd.
@@ -438,6 +459,7 @@ pub fn uninstall() -> std::io::Result<()> {
         systemd_dir().join(format!("{TIMER_NAME}.timer")),
         systemd_dir().join(format!("{TIMER_NAME}.service")),
         autostart_path(),
+        background_start_path(),
         desktop_path(),
     ] {
         let _ = std::fs::remove_file(f);
